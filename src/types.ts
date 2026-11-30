@@ -25,15 +25,3 @@ export interface Consumables {
   updated_at: string;
 }
 
-export interface SupportCall {
-  id: string;
-  kiosk_id: string;
-  category: string;
-  description: string;
-  status: 'open' | 'connected' | 'on_hold' | 'closed';
-  created_at: string;
-  updated_at: string;
-  connected_at: string | null;
-  closed_at: string | null;
-  access_token?: string;
-}

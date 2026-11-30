@@ -12,7 +12,6 @@ import { QrScan } from './screens/QrScan';
 import { Confirm } from './screens/Confirm';
 import { Status } from './screens/Status';
 import { LowSupply } from './screens/LowSupply';
-import { AgentConsole } from './screens/AgentConsole';
 import { Health } from './screens/Health';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpAlert } from './components/HelpAlert';
@@ -100,7 +99,6 @@ export default function App() {
               <Route path="/confirm/:jobId" element={<Confirm />} />
               <Route path="/status/:jobId" element={<Status />} />
               <Route path="/low-supply" element={<LowSupply />} />
-              <Route path="/agent" element={<AgentConsole />} />
               <Route path="/health" element={<Health />} />
             </Routes>
           )}

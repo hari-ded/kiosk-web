@@ -1,4 +1,4 @@
-import { PrintJob, Consumables, SupportCall } from './types';
+import { PrintJob, Consumables } from './types';
 
 const RAW_API_URL = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -46,13 +46,6 @@ async function readJsonResponse<T>(res: Response): Promise<T | null> {
   } catch {
     return null;
   }
-}
-
-async function fetchSupportApi(path: string, init?: RequestInit) {
-  return fetch(`${API_URL}${path}`, {
-    cache: 'no-store',
-    ...init,
-  });
 }
 
 export async function fetchConsumables(): Promise<Consumables> {
@@ -248,77 +241,6 @@ export async function sendHelpRequest(problem: string, pickupCode?: string): Pro
   } catch {
     return false;
   }
-}
-
-export async function createSupportCall(category: string, description: string = ''): Promise<SupportCall> {
-  const res = await fetchSupportApi('/support/calls', {
-    method: 'POST',
-    headers: buildHeaders(),
-    body: JSON.stringify({ kiosk_id: KIOSK_ID, category, description })
-  });
-  const data = await readJsonResponse<any>(res);
-  if (!res.ok) {
-    throw new Error(data?.message || data?.error || 'Failed to create support call');
-  }
-
-  if (!data) throw new Error('Failed to create support call');
-  const call = (data.call || data) as Record<string, any>;
-  const accessToken = String(data.access_token || data.call_token || call.access_token || call.call_token || '');
-  return {
-    id: call.id || call.call_id,
-    kiosk_id: String(call.kiosk_id || KIOSK_ID),
-    category: String(call.category || category),
-    description: String(call.description || description),
-    status: (call.status || 'open') as SupportCall['status'],
-    created_at: String(call.created_at || new Date().toISOString()),
-    updated_at: String(call.updated_at || call.created_at || new Date().toISOString()),
-    connected_at: call.connected_at || null,
-    closed_at: call.closed_at || null,
-    access_token: accessToken || undefined,
-  };
-}
-
-export async function listSupportCalls(status?: string): Promise<SupportCall[]> {
-  const params = new URLSearchParams();
-  if (status) params.set('status', status);
-  const res = await fetchSupportApi(`/support/calls${params.toString() ? `?${params.toString()}` : ''}`, {
-    headers: buildHeaders(),
-  });
-  if (!res.ok) throw new Error('Failed to fetch support calls');
-  const data = await readJsonResponse<any>(res);
-  if (!data) throw new Error('Failed to fetch support calls');
-  return Array.isArray(data.calls) ? (data.calls as SupportCall[]) : [];
-}
-
-export async function getSupportCall(callId: string, callToken?: string): Promise<SupportCall | null> {
-  const headers = callToken ? buildHeaders({ 'X-AROX-CALL-TOKEN': callToken }) : buildHeaders();
-  const res = await fetchSupportApi(`/support/calls/${callId}`, {
-    headers,
-  });
-  if (!res.ok) return null;
-  const data = await readJsonResponse<any>(res);
-  if (!data?.call) return null;
-  return data.call as SupportCall;
-}
-
-export async function getSupportIceServers(callId: string, callToken?: string): Promise<RTCIceServer[] | null> {
-  const headers = callToken ? buildHeaders({ 'X-AROX-CALL-TOKEN': callToken }) : buildHeaders();
-  const res = await fetchSupportApi(`/support/calls/${callId}/ice-servers`, { headers });
-  if (!res.ok) return null;
-  const data = await readJsonResponse<any>(res);
-  return Array.isArray(data?.ice_servers) ? data.ice_servers as RTCIceServer[] : null;
-}
-export async function updateSupportCall(callId: string, status: SupportCall['status'], callToken?: string): Promise<SupportCall | null> {
-  const headers = callToken ? buildHeaders({ 'X-AROX-CALL-TOKEN': callToken }) : buildHeaders();
-  const res = await fetchSupportApi(`/support/calls/${callId}`, {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ status }),
-  });
-  if (!res.ok) return null;
-  const data = await readJsonResponse<any>(res);
-  if (!data?.call) return null;
-  return data.call as SupportCall;
 }
 
 // ---------------------------------------------------------------- staff mode

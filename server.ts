@@ -37,19 +37,6 @@ type AlertRecord = {
   created_at: string;
 };
 
-type SupportCallRecord = {
-  id: string;
-  kiosk_id: string;
-  category: string;
-  description: string;
-  status: string;
-  created_at: string;
-  updated_at: string;
-  connected_at: string | null;
-  closed_at: string | null;
-  access_token: string;
-};
-
 const paperCapacity = 500;
 const tonerCapacity = 1000;
 const defaultConsumables = {
@@ -64,7 +51,6 @@ const consumablesByKiosk = new Map<string, ConsumablesState>();
 const jobsByPickupCode = new Map<string, JobRecord>();
 const jobsByUploadId = new Map<string, JobRecord>();
 const alerts: AlertRecord[] = [];
-const supportCalls: SupportCallRecord[] = [];
 
 const DEFAULT_BACKEND_API_URL = 'https://arox-api-993539509814.asia-south1.run.app/api';
 
@@ -234,14 +220,6 @@ function getOrCreateJob(code: string, kioskId: string) {
   return job;
 }
 
-function getSupportCall(callId: string) {
-  return supportCalls.find((item) => item.id === callId) || null;
-}
-
-function getSupportToken(req: express.Request) {
-  return String(req.header('X-AROX-CALL-TOKEN') || req.query.call_token || req.query.token || '').trim();
-}
-
 function requireBackendOrMock(res: express.Response, feature: string) {
   if (BACKEND_SERVICE_TOKEN) return true;
   if (USE_LOCAL_MOCKS) return true;
@@ -338,14 +316,6 @@ async function startServer() {
         });
       }
 
-      if (req.path.startsWith('/api/support/')) {
-        logServerEvent('info', 'support_request', `${req.method} ${req.path}`, {
-          method: req.method,
-          path: req.path,
-          statusCode: res.statusCode,
-          durationMs,
-        });
-      }
     });
     next();
   });
@@ -605,129 +575,6 @@ async function startServer() {
     };
     alerts.push(alert);
     res.json({ success: true, id: alert.id, alert_id: alert.id });
-  });
-
-  app.post('/api/support/calls', async (req, res) => {
-    if (BACKEND_SERVICE_TOKEN) {
-      const backendRes = await proxyBackend('/support/calls', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(req.body || {}),
-      });
-      if (!backendRes) {
-        return res.status(503).json({ success: false, error: 'Backend proxy not configured' });
-      }
-      return sendBackendResponse(res, backendRes);
-    }
-
-    if (!requireBackendOrMock(res, 'Support call creation')) return;
-
-    const kioskId = kioskKey(req.body?.kiosk_id);
-    logServerEvent('info', 'support_create', 'Support call created', { kioskId, category: String(req.body?.category || 'other') });
-    const now = new Date().toISOString();
-    const call: SupportCallRecord = {
-      id: `call-${Date.now()}`,
-      kiosk_id: kioskId,
-      category: String(req.body?.category || 'other'),
-      description: String(req.body?.description || ''),
-      status: 'open',
-      created_at: now,
-      updated_at: now,
-      connected_at: null,
-      closed_at: null,
-      access_token: crypto.randomUUID().replace(/-/g, ''),
-    };
-    supportCalls.push(call);
-    res.json({ success: true, id: call.id, call_id: call.id, status: call.status, access_token: call.access_token, call });
-  });
-
-  app.get('/api/support/calls', async (req, res) => {
-    if (BACKEND_SERVICE_TOKEN) {
-      const query = new URLSearchParams();
-      const status = String(req.query.status || '').trim();
-      const kioskId = String(req.query.kiosk_id || '').trim();
-      if (status) query.set('status', status);
-      if (kioskId) query.set('kiosk_id', kioskId);
-      const backendRes = await proxyBackend(`/support/calls${query.toString() ? `?${query.toString()}` : ''}`);
-      if (!backendRes) {
-        return res.status(503).json({ success: false, error: 'Backend proxy not configured' });
-      }
-      return sendBackendResponse(res, backendRes);
-    }
-
-    if (!requireBackendOrMock(res, 'Support call list')) return;
-
-    const status = String(req.query.status || '').trim().toLowerCase();
-    const kioskId = String(req.query.kiosk_id || '').trim();
-    logServerEvent('info', 'support_list', 'Support call list requested', { status: status || 'all', kioskId });
-
-    const filtered = supportCalls.filter((call) => {
-      const statusMatches = !status || call.status.toLowerCase() === status;
-      const kioskMatches = !kioskId || call.kiosk_id === kioskId;
-      return statusMatches && kioskMatches;
-    });
-
-    res.json({ success: true, calls: filtered });
-  });
-
-  app.get('/api/support/calls/:call_id', async (req, res) => {
-    if (BACKEND_SERVICE_TOKEN) {
-      const callToken = getSupportToken(req);
-      const backendRes = await proxyBackend(`/support/calls/${req.params.call_id}`, {
-        headers: callToken ? { 'X-AROX-CALL-TOKEN': callToken } : undefined,
-      });
-      if (!backendRes) {
-        return res.status(503).json({ success: false, error: 'Backend proxy not configured' });
-      }
-      return sendBackendResponse(res, backendRes);
-    }
-
-    if (!requireBackendOrMock(res, 'Support call fetch')) return;
-
-    logServerEvent('info', 'support_get', 'Support call fetched', { callId: req.params.call_id });
-    const call = getSupportCall(req.params.call_id);
-    const token = getSupportToken(req);
-    if (!call || call.access_token !== token) {
-      return res.status(404).json({ success: false, error: 'Support call not found' });
-    }
-
-    return res.json({ success: true, call });
-  });
-
-  app.patch('/api/support/calls/:call_id', async (req, res) => {
-    if (BACKEND_SERVICE_TOKEN) {
-      const backendRes = await proxyBackend(`/support/calls/${req.params.call_id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', ...(getSupportToken(req) ? { 'X-AROX-CALL-TOKEN': getSupportToken(req) } : {}) },
-        body: JSON.stringify(req.body || {}),
-      });
-      if (!backendRes) {
-        return res.status(503).json({ success: false, error: 'Backend proxy not configured' });
-      }
-      return sendBackendResponse(res, backendRes);
-    }
-
-    if (!requireBackendOrMock(res, 'Support call update')) return;
-
-    logServerEvent('info', 'support_update', 'Support call updated', { callId: req.params.call_id, nextStatus: String(req.body?.status || '') });
-    const call = getSupportCall(req.params.call_id);
-    const token = getSupportToken(req);
-    if (!call || call.access_token !== token) {
-      return res.status(404).json({ success: false, error: 'Support call not found' });
-    }
-
-    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
-    if (nextStatus !== 'closed') {
-      return res.status(400).json({ success: false, error: 'Invalid support call status' });
-    }
-
-    call.status = nextStatus;
-    call.updated_at = new Date().toISOString();
-    if (!call.closed_at) {
-      call.closed_at = call.updated_at;
-    }
-
-    return res.json({ success: true, call });
   });
 
   if (process.env.NODE_ENV !== 'production') {
