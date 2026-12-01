@@ -18,4 +18,4 @@
 
 ## User Directives
 1. **[2026-11-30] Ask before every push**
-   Do instead: commit, then ask; end commits with the Co-Authored-By trailer.
+   Do instead: commit, then ask; commits come from the owner's account (hari-ded) with no Claude/Co-Authored-By attribution (global rule, 2026-12-01).
